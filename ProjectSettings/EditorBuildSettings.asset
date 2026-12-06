@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1045 &1
+EditorBuildSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Scenes:
+  - enabled: 1
+    path: Assets/_Project/Scenes/00_Bootstrap.unity
+    guid: 4c24707362604ce4382917db68c57e10
+  - enabled: 1
+    path: Assets/_Project/Scenes/01_MainMenu.unity
+    guid: 99c1febd76bc9504c9de3377d1333f73
+  - enabled: 1
+    path: Assets/_Project/Scenes/02_PlayerProfile.unity
+    guid: bc287c94fa4b34e40bfa275743ae9636
+  - enabled: 1
+    path: Assets/_Project/Scenes/03_WorldMap.unity
+    guid: 409f07bbda9a0a64885b24f724afd81e
+  - enabled: 1
+    path: Assets/_Project/Scenes/04_AREncounter.unity
+    guid: 04b8dbfcc727f1e4bba345ecc8c6f020
+  - enabled: 1
+    path: Assets/_Project/Scenes/06_CreatureCollection.unity
+    guid: 8201d6adacb6c3246996dfef1b200dd8
+  - enabled: 1
+    path: Assets/_Project/Scenes/08_Battle.unity
+    guid: 8ca6154441cdbba419c42ca712a85c12
+  - enabled: 1
+    path: Assets/_Project/Scenes/09_Missions.unity
+    guid: cf2b786eb662be14296ec2525e53f88f
+  - enabled: 1
+    path: Assets/_Project/Scenes/10_Analytics.unity
+    guid: 8ce8ea5328a604a4186c84f5e14c671c
+  - enabled: 1
+    path: Assets/_Project/Scenes/11_Achievements.unity
+    guid: 59d4908362314124c9204ba86fe7de02
+  - enabled: 1
+    path: Assets/_Project/Scenes/14_Settings.unity
+    guid: 2a2063874a1d0f2409ec70b8eabd38fe
+  m_configObjects:
+    UnityEditor.XR.ARCore.ARCoreSettings: {fileID: 11400000, guid: 6ee72d15cf39dd748a13eac57397b9af, type: 2}
+    UnityEditor.XR.ARKit.ARKitSettings: {fileID: 11400000, guid: 0465d33c6aee55f44b0237db8b0e0259, type: 2}
+    com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: c199e683398494f32b4cde18e73ab731, type: 2}
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 3fd4fc0127790db4bae83f7b77da8d45, type: 2}

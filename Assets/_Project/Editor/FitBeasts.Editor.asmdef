@@ -1,0 +1,16 @@
+{
+  "name": "FitBeasts.Editor",
+  "references": [
+    "FitBeasts.Runtime",
+    "Unity.XR.ARFoundation",
+    "Unity.XR.ARSubsystems",
+    "Unity.XR.ARCore",
+    "Unity.XR.CoreUtils",
+    "Unity.InputSystem",
+    "UnityEditor.TestRunner",
+    "UnityEngine.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

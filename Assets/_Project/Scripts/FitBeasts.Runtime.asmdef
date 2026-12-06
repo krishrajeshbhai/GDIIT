@@ -1,0 +1,7 @@
+{
+  "name": "FitBeasts.Runtime",
+  "rootNamespace": "FitBeasts",
+  "references": ["Mediapipe.Runtime","Unity.XR.ARFoundation","Unity.XR.ARSubsystems","Unity.XR.ARCore","Unity.Collections","Unity.InputSystem"],
+  "allowUnsafeCode": true,
+  "autoReferenced": true
+}

@@ -1,0 +1,405 @@
+% =====================================================================
+%  FitBeasts GO -- IEEE conference paper (IEEEtran, two-column)
+%  Compile with pdfLaTeX (e.g. Overleaf). Self-contained: no .bib needed.
+% =====================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{lk1}{HTML}{C0392B}
+\definecolor{lk2}{HTML}{E59866}
+\definecolor{lk3}{HTML}{BDC3C7}
+\definecolor{lk4}{HTML}{76D7C4}
+\definecolor{lk5}{HTML}{148F77}
+\definecolor{fbgold}{HTML}{F5B041}
+\definecolor{fbteal}{HTML}{1ABC9C}
+\definecolor{fbnavy}{HTML}{1B2A4A}
+
+\begin{document}
+
+\title{FitBeasts GO: A Location-Based Augmented Reality Exergame with On-Device Pose-Verified Exercise\\
+--- Design and a Pilot User Study}
+
+\author{\begin{minipage}{\textwidth}\centering
+\parbox[t]{0.32\textwidth}{\centering Krish Kathiriya\\\textit{IIIT Sri City}\\Andhra Pradesh, India\\krishrajeshbhai.k24@iiits.in}\hfill
+\parbox[t]{0.32\textwidth}{\centering Pankaj Paswan\\\textit{IIIT Sri City}\\Andhra Pradesh, India\\pankajpaswan.r24@iiits.in}\hfill
+\parbox[t]{0.32\textwidth}{\centering Katta Thrishank\\\textit{IIIT Sri City}\\Andhra Pradesh, India\\thrishank.k24@iiits.in}\\[3mm]
+Faculty guide: Himangshu Sarma\\
+\textit{IIIT Sri City}, Andhra Pradesh, India\\himangshu.sarma@iiits.in
+\end{minipage}}
+
+\maketitle
+
+\begin{abstract}
+Location-based augmented reality (AR) games such as Pok\'emon GO increase walking but cannot verify whether a player actually exercised. We present \emph{FitBeasts GO}, an Android exergame that combines GPS exploration on a real OpenStreetMap map, an AR creature encounter, and an exercise challenge in which every repetition is verified by on-device human pose estimation. After walking to a wild creature and capturing it in AR, the player props the phone up, faces the front camera, and completes a bodyweight exercise. A MediaPipe BlazePose model tracks 33 body landmarks, and a calibrated state machine counts repetitions. To work from a frontal view, it estimates squat depth from the vertical hip drop rather than from the foreshortened 2-D knee angle. Verified repetitions drive all progression, and no video is stored or transmitted. We report a pilot user study with $N=11$ young adults who completed a 10-squat capture challenge and answered an 11-item Likert questionnaire (Cronbach's $\alpha=0.93$). Ratings leaned positive (overall $M=3.53/5$, $SD=0.78$): 73\% agreed the interface was easy to use and 64\% would recommend the game. However, the perceived accuracy of the skeleton overlay was the lowest-rated item ($M=3.09$), and the five participants who reported technical issues gave lower ratings overall than those who did not (2.98 vs.\ 3.98; Mann--Whitney $p=0.042$). These pilot results suggest that pose-verified exercise can be integrated into a location-based AR game, and that robust tracking shapes the experience more than content does.
+\end{abstract}
+
+\begin{IEEEkeywords}
+exergames, augmented reality, location-based games, human pose estimation, gamification, mobile health, user study
+\end{IEEEkeywords}
+
+\section{Introduction}
+Physical inactivity is a leading global health risk, and the World Health Organization recommends regular moderate-to-vigorous activity together with muscle-strengthening exercise on two or more days a week~\cite{bull2020who}. Nevertheless, most adolescents and many young adults worldwide do not meet these guidelines~\cite{guthold2020adolescent}. Games are an attractive way to close this gap because they are intrinsically motivating~\cite{ryan2006motivational}. Exergames and gamified fitness applications have repeatedly been shown to raise activity in the short term~\cite{peng2011exergames,hamari2014gamification}.
+
+Location-based AR games demonstrated this at scale. Pok\'emon GO measurably increased the daily step counts of its players. However, the effect decayed within weeks~\cite{althoff2016pokemon}, and the game rewards only \emph{walking}: it has no way to know whether the player performed any strength or conditioning exercise. Conversely, camera-based fitness applications can count repetitions with pose estimation~\cite{cao2021openpose,bazarevsky2020blazepose}. However, they are usually stand-alone workout tools without the exploration, collection and narrative loops that make location-based games compelling.
+
+\emph{FitBeasts GO} joins these two lines of work. The player explores a real map, walks to wild creatures (\emph{FitBeasts}), reveals them in AR, and captures them by completing an exercise challenge. Every repetition is validated by on-device pose estimation. Captured creatures can only evolve through further verified exercise, so the game's economy is tied directly to physical effort rather than to purchases or time spent.
+
+The contributions of this paper are:
+\begin{itemize}
+  \item the design of a complete location-based AR exergame loop (walk $\rightarrow$ AR reveal $\rightarrow$ pose-verified challenge $\rightarrow$ progression) that runs entirely on a commodity Android phone;
+  \item a front-camera repetition detector for five bodyweight exercises. It uses view-robust depth measures, such as hip-drop-based squat depth and vertical knee split for lunges, so the phone can simply be propped up in front of the player;
+  \item a pilot user study ($N=11$) that reports usability, enjoyment and motivation ratings. The study identifies tracking robustness as the dominant factor in the player experience.
+\end{itemize}
+
+The remainder of the paper is organised as follows. Section~II reviews the state of the art. Section~III presents the proposed approach, and Section~IV the methodology. Section~V describes the participants, Section~VI the work done, Section~VII the results, and Sections~VIII and~IX the discussion and conclusion.
+
+% =====================================================================
+\section{State of the Art Work}
+\subsection{Exergames and Gamification}
+ A meta-analysis of exergames found that they typically elicit light-to-moderate intensity activity, comparable to brisk walking~\cite{peng2011exergames}. Gamification more broadly tends to have positive but context-dependent effects that depend on the users and on the design of the reward structure~\cite{deterding2011gamification,hamari2014gamification}. Self-determination theory suggests that games sustain engagement when they satisfy the needs for competence, autonomy and relatedness~\cite{ryan2006motivational}. This motivates our use of graded feedback, player choice of encounters, and a narrative companion character.
+
+\subsection{Location-Based AR Games}
+ AR overlays virtual content on the real world in real time~\cite{azuma1997survey}. Pok\'emon GO showed that geolocated collection mechanics can move millions of people, but the activity gains were transient and limited to walking~\cite{althoff2016pokemon}. FitBeasts GO keeps the walking incentive, and also requires strength exercise to capture and evolve creatures.
+
+\subsection{Pose-Based Exercise Tracking}
+ Bottom-up multi-person pose estimators such as OpenPose~\cite{cao2021openpose} made skeleton tracking widely available. Light-weight models such as BlazePose~\cite{bazarevsky2020blazepose} run in real time on mobile phones through the MediaPipe framework~\cite{lugaresi2019mediapipe}. Most repetition counters assume a side view, where joint angles are fully visible. In a game where the player props the phone up in front of themselves, the view is frontal and the knee and elbow angles are strongly foreshortened. This needs a different detection strategy (Section~\ref{sec:detect}).
+
+
+\subsection{Gap Addressed by This Work}
+Table~\ref{tab:sota} contrasts the three families of existing systems on the properties that matter for an exercise-driven creature-collection game. To our knowledge, the combination in the last row is not provided by any of the systems discussed above: exploration and AR from location-based games, verified exercise from pose-based trackers, and progression that depends on the verified exercise itself.
+
+\begin{table}[t]
+\centering
+\caption{Qualitative comparison of approach families (general characterisation, not a benchmark)}
+\label{tab:sota}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Approach & \shortstack{Real-world\\exploration} & AR & \shortstack{Exercise\\verified} & \shortstack{Progress tied\\to exercise} \\
+\midrule
+Location-based AR games~\cite{althoff2016pokemon} & \checkmark & \checkmark & -- & -- \\
+Active video games~\cite{peng2011exergames} & -- & -- & partly & partly \\
+Pose-based workout tools~\cite{cao2021openpose,bazarevsky2020blazepose} & -- & -- & \checkmark & -- \\
+\textbf{FitBeasts GO (this work)} & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Proposed Approach}
+\subsection{Design Goals}
+Five goals shaped the design. \textbf{(G1)} Exercise must gate progress: capturing, evolving and levelling up are impossible without validated repetitions. \textbf{(G2)} The phone must work hands-free: it is propped up in front of the player, so no touch input is needed during the exercise. \textbf{(G3)} Privacy by design: no camera frame leaves the device or is stored. \textbf{(G4)} Low cost: a single commodity Android phone, with no wearables or servers. \textbf{(G5)} Sustained motivation: a story, a companion character, collection and evolution systems, chosen with self-determination theory in mind~\cite{ryan2006motivational}.
+
+\subsection{Platform and Architecture}
+FitBeasts GO is built in Unity 2022.3 (Universal Render Pipeline) for Android (ARM64, API level 30+). It uses AR Foundation/ARCore for world tracking and plane detection, and MediaPipe BlazePose (pose landmarker, video mode) for body tracking. Fig.~\ref{fig:loop} shows the core gameplay loop. All game logic, including encounter sessions, rewards and save data, lives in a platform-independent core with an automated test suite. The Unity scenes only render and handle input.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=3.2mm and 2.6mm,
+  box/.style={draw=fbnavy, fill=fbnavy!6, rounded corners=2pt, align=center, font=\scriptsize, minimum width=23mm, minimum height=8.5mm, inner sep=2pt},
+  hot/.style={box, fill=fbgold!25},
+  arr/.style={-{Stealth[length=1.6mm]}, thick, fbnavy}]
+\node[box] (map) {GPS map (OSM)\\nearby spawns};
+\node[box, right=of map] (walk) {Walk to creature\\($\le$30\,m)};
+\node[box, right=of walk] (ar) {AR reveal\\(back camera)};
+\node[hot, below=of ar] (front) {Front camera\\BlazePose 33 pts};
+\node[hot, left=of front] (det) {Rep state machine\\valid / invalid};
+\node[box, left=of det] (enc) {Encounter\\(target, timer)};
+\node[box, below=of det] (prog) {Grade, XP, Vitalis, bond,\\evolution, streak, eggs};
+\draw[arr] (map) -- (walk); \draw[arr] (walk) -- (ar);
+\draw[arr] (ar) -- node[right, font=\tiny]{CAPTURE} (front);
+\draw[arr] (front) -- (det); \draw[arr] (det) -- (enc);
+\draw[arr] (enc) |- (prog);
+\draw[arr] (prog.west) -- node[below, font=\tiny, pos=0.62]{new spawns, eggs} ($(enc.west |- prog.west)+(-3mm,0)$) |- (map.west);
+\end{tikzpicture}
+\caption{Core loop of FitBeasts GO. Only repetitions validated by the on-device pose pipeline (highlighted) produce rewards.}
+\label{fig:loop}
+\end{figure}
+
+\subsection{Exploration and Encounters}
+The overworld is a stylised, top-down 3-D map built from OpenStreetMap tiles at zoom level 17 and recoloured to the game palette. Around the player's GPS anchor, the game spawns three creatures of different species, $55$--$100$\,m away, and draws a guide line to the selected one. An encounter becomes available when the player is within $30$\,m of the creature and the GPS fix is fresh. A captured spawn point then cools down for 30 minutes. On arrival, the map shrinks to a minimap and the AR view opens: the creature is placed $2.4$\,m in front of the camera on the detected floor, with a light beam and an off-screen arrow that help the player find it. The \textsc{Capture} button appears only once the creature is in view.
+
+\subsection{Exercise Challenge}
+After \textsc{Capture}, the AR session is released and the front camera opens. On-screen corner brackets and coaching prompts (``Step back about a metre so your knees are in the frame'') guide the player into view. A countdown starts automatically once the exercise-specific \emph{ready pose} has been visible for $1.2$\,s, so the player never has to touch the propped-up phone. During the challenge, a skeleton overlay mirrors the player. Each valid repetition ``hits'' the creature, reducing its HP bar, triggering hit and critical-hit animations, and building a combo. The study used the starter creature \emph{Pyro}, whose challenge is 10 squats.
+
+\subsection{Progression and Engagement}
+Rewards are paid only for validated repetitions. A capture earns XP and the in-game currency \emph{Vitalis}, plus a grade (S/A/B/C) based on form (valid / total repetitions) and the longest combo; S and A grades add bonus Vitalis. Each catch also rolls a star rating (1--3) and a rare \emph{shiny} variant, seeded deterministically by the encounter so the roll cannot be repeated for a better result. Creatures have three evolution stages. Evolution is unlocked by \emph{bond}, the number of verified repetitions performed with that creature (40 for stage~2 and 120 for stage~3), so it cannot be bought. Further loops include trainer levels with a Vitalis bonus, a daily activity streak with a chest, eggs that hatch after 1\,km of walking, achievements, daily challenges, a six-chapter story narrated by the companion character \emph{Professor Nova}, and creature battles whose stats depend on stage, stars and shininess.
+
+\subsection{Privacy and Integrity}
+Pose inference runs entirely on the device. Camera frames are never stored or transmitted; only landmark coordinates are used, and only transiently. Progress is stored locally as versioned JSON and written with all-or-nothing transactions and idempotency keys, so an interrupted save can neither lose nor duplicate rewards. The activity history can be exported by the player.
+
+% =====================================================================
+\section{Methodology}
+The methodology has two parts: the repetition-detection method that makes the exercise measurable (Sections~\ref{sec:detect}), and the evaluation method used to study the player experience (Sections~\ref{sec:instr} and~\ref{sec:analysis}).
+
+\subsection{Front-View Repetition Detection}\label{sec:detect}
+Every detector follows the same calibrated state machine: \textsc{Calibrating} $\rightarrow$ \textsc{Standing} $\rightarrow$ \textsc{Descending} $\rightarrow$ \textsc{Bottom} $\rightarrow$ \textsc{Ascending} $\rightarrow$ \textsc{Standing}. Each detector reduces the pose to one scalar metric $v$ (in degree-like units), smoothed by an exponential moving average. The player must first hold the rest pose ($v\ge v_{\text{stand}}$) for 1\,s. A repetition starts when $v<v_{\text{start}}$, is \emph{valid} if $v$ reached $v_{\text{depth}}$ and the form check held at the bottom, and is completed on returning to $v\ge v_{\text{stand}}$. A cooldown suppresses duplicate counts, and losing the pose for more than $0.75$\,s discards the repetition in progress.
+
+\textbf{Squat.} From a frontal camera, the hip--knee--ankle angle barely changes during a squat because the thigh points towards the camera. Instead, the detector learns the standing vertical hip-to-knee distance $\Delta y_{\text{ref}}$ during calibration and converts the current distance $\Delta y$ into an equivalent knee angle:
+\begin{equation}
+\theta_{\text{eq}} = 180^\circ - \arccos\!\Big(\operatorname{clamp}\big(\tfrac{\Delta y}{\Delta y_{\text{ref}}},\,-1,\,1\big)\Big),
+\end{equation}
+\begin{equation}
+v = \min\big(\theta_{\text{2D}},\ \max(\theta_{\text{eq}}, 60^\circ)\big),
+\end{equation}
+where $\theta_{\text{2D}}$ is the image-plane knee angle. When the ankles are out of frame, the shin is assumed to be vertical. The reference adapts slowly while the player is upright, so stepping closer to or further from the phone does not cause false counts.
+
+\textbf{Other exercises.} Table~\ref{tab:detectors} summarises the metrics. All of them are normalised by body-relative lengths (thigh height, torso length, shoulder width, or top-of-plank arm height) learned during calibration. This makes them independent of the player's distance from the phone.
+
+\begin{table*}[t]
+\centering
+\caption{Front-camera repetition metrics, thresholds and form checks per exercise}
+\label{tab:detectors}
+\footnotesize
+\begin{tabular}{@{}lp{82mm}cp{52mm}@{}}
+\toprule
+Exercise & Metric $v$ (degree-like units, smoothed) & $v_{\text{stand}}$ / $v_{\text{depth}}$ & Valid-repetition (form) check \\
+\midrule
+Squat & $\min(\theta_{2D},\theta_{\text{eq}})$, with $\theta_{\text{eq}}$ from the hip drop relative to the standing thigh height & 155 / 110 & depth reached; cooldown 0.4\,s \\
+Lunge & $180-90\max(\text{front-thigh rise},\ \text{vertical knee split})$, both relative to the standing thigh height & 155 / 120 & hips dropped and knees split by $\ge0.3$ thigh (rejects squats and marching) \\
+Jumping jack & $100\,\big(1-\min(\text{arms raised},\ \text{feet apart})\big)$; elbows/knees used when hands/feet leave the frame & 75 / 35 & arms and legs both open \\
+High knees & per-leg knee lift relative to the standing thigh height & lift $\le0.5$ / $\ge0.75$ & alternate legs; same leg twice ignored \\
+Push-up & $\min\big(\theta_{\text{elbow}},\ 60+120\,\Delta y_{sw}/\Delta y_{sw,\text{top}}\big)$, $\Delta y_{sw}$ = shoulder-to-wrist height & 150 / 110 & straight body (only when seen side-on); standing poses ignored \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  st/.style={draw=fbnavy, fill=fbnavy!6, rounded corners=2pt, font=\tiny, minimum width=13mm, minimum height=6mm, align=center, inner sep=1pt},
+  ok/.style={st, fill=fbgold!30},
+  arr/.style={-{Stealth[length=1.3mm]}, fbnavy}]
+\node[st] (c) {Calibrating};
+\node[st, right=3.2mm of c] (s) {Standing};
+\node[st, right=3.2mm of s] (d) {Descending};
+\node[st, right=3.2mm of d] (b) {Bottom};
+\node[ok, below=5mm of d] (a) {Ascending};
+\draw[arr] (c)--(s); \draw[arr] (s)--(d);
+\draw[arr] (d)--(b);
+\draw[arr] (b)|-(a);
+\draw[arr] (a)-|(s);
+\end{tikzpicture}
+\caption{Repetition state machine shared by all five detectors. A repetition starts when $v<v_{\text{start}}$, reaches the bottom when $v\le v_{\text{depth}}$, and is counted on returning to $v\ge v_{\text{stand}}$ only if the form check also held.}
+\label{fig:fsm}
+\end{figure}
+
+\textbf{Form validation.} Besides the depth threshold, each detector applies an exercise-specific form check at the bottom of the movement (Table~\ref{tab:detectors}). A repetition that fails the check is shown to the player with a short corrective hint (for example, ``go lower'') and does not hurt the combo count beyond resetting it. The capture \emph{grade} is derived from the ratio of valid to total repetitions and the longest combo.
+
+\textbf{Calibration and robustness.} Calibration runs automatically while the player stands still for about one second. It stores the body-relative reference lengths used by the metrics, so the detector does not depend on the camera distance. Landmarks with a visibility below $0.4$ are ignored. If the pose is lost for more than $0.75$\,s, the repetition in progress is discarded instead of being guessed.
+
+\subsection{Study Procedure and Instrument}\label{sec:instr}
+Each participant played the test build on an Android smartphone % TODO: add device model(s) and session length.
+through the introductory story, the map, the AR encounter, and the 10-squat capture challenge against Pyro. They then completed a questionnaire with eleven 5-point Likert items (1 = strongly disagree, 5 = strongly agree) covering comprehension, usability, guidance, visuals, enjoyment, difficulty, motivation, framing guidance, perceived tracking accuracy, satisfaction and recommendation (Q3--Q13). It also asked a yes/no question on technical issues (Q14) and three open questions (Q15--Q17).
+
+
+\subsection{Statistical Analysis}\label{sec:analysis}
+We report the mean ($M$), standard deviation ($SD$), median and percentage agreement (ratings of 4--5) for each item. Each item was compared with the neutral midpoint (3) using a two-sided Wilcoxon signed-rank test, and $p$-values were Holm-corrected for the eleven comparisons. Internal consistency was assessed with Cronbach's $\alpha$~\cite{cronbach1951coefficient}. Participants with and without technical issues were compared on their mean rating with a Mann--Whitney $U$ test, and associations with satisfaction and recommendation were explored with Spearman's $\rho$. Given the sample size, all inferential results are exploratory.
+
+% =====================================================================
+\section{Participants}
+Eleven participants submitted the post-session questionnaire: ten on 26 November 2026 and one on 30 November 2026. Ten were aged 18--21 and one was aged 26--30. Four reported playing mobile/video games or exercising \emph{rarely}, five \emph{a few times a month}, and two \emph{a few times a week}. All participants gave written informed consent through the study form and confirmed that they were at least 18 years old and able to perform light bodyweight squats safely. Eight of the eleven also consented to optional screenshots or session recordings. % TODO: add ethics-committee approval details here if applicable.
+Participant identifiers were self-entered. Two responses carried the same identifier (P10) but different session dates and different answers, and were treated as separate participants.
+
+% =====================================================================
+\section{Work Done}
+\subsection{Implementation}
+The complete game was implemented in Unity 2022.3 (URP, IL2CPP, ARM64, minimum API level 30) with AR Foundation and ARCore 5.2, the Input System package and MediaPipe BlazePose in video mode. Two frame sources feed the pose model: the AR camera image (rear camera, used during the reveal) and the front webcam texture (mirrored, used during the exercise). The content layer defines five species with three evolution stages each, and every species is bound to one exercise: \emph{Pyro} to squats, \emph{Aquor} to jumping jacks, \emph{Leafling} to lunges, \emph{Voltix} to high knees and \emph{Terron} to push-ups. The map uses OpenStreetMap tiles; a commercial tile provider will be needed before public release.
+
+\subsection{Gameplay Walkthrough}
+Fig.~\ref{fig:story} shows the opening sequence: the story panel, the companion \emph{Professor Nova}, the exploration map with nearby creatures, and the AR reveal of the wild creature with its \textsc{Capture} button. Fig.~\ref{fig:exercise} shows the exercise phase: the front-camera view with the skeleton overlay, the rep counter, timer and combo display, and the result screen with the capture grade, stars, rewards and a hatchable egg. Fig.~\ref{fig:progress} shows the progression screens: the creature collection, the details of a shiny creature with its bond progress towards evolution, and the trainer profile with level, statistics and the Vitalis wallet. All screenshots were captured from the Unity build running in the editor. Because no camera is attached to the editor, the body pose in Figs.~\ref{fig:exercise} was produced by a simulated player and not by a real person.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.74\textwidth]{fig_story.jpg}
+\caption{Story and exploration screens (left to right): story panel, companion Professor Nova, exploration map with nearby creatures, and the AR encounter with the \textsc{Capture} button.}
+\label{fig:story}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.56\textwidth]{fig_exercise.jpg}
+\caption{Exercise phase (left to right): first repetition with the skeleton overlay and creature HP bar, a running combo with the coaching text, and the capture result with grade, stars, XP, Vitalis and egg reward. The pose is simulated in this editor capture.}
+\label{fig:exercise}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.56\textwidth]{fig_progress.jpg}
+\caption{Progression screens (left to right): creature collection, details of a shiny creature with bond progress towards the next evolution, and the trainer profile with statistics and the Vitalis wallet.}
+\label{fig:progress}
+\end{figure*}
+
+\subsection{Iterative Development and Field Fixes}
+Six Android test builds (v1.0.0 to v1.0.5) were produced between 27 and 28 November 2026 and tested on a OnePlus Nord 3. Early builds exposed practical problems that shaped the final design: the push-up and lunge instructions, the position of the skeleton overlay on the result screen, text overflow on the reward overlay, and, most importantly, repetition counting from the front camera. A tester reported that perfectly performed lunges were not counted at all. The cause was that the original detectors assumed a side view, whereas the phone is usually propped up in front of the player. In response, all five detectors were rewritten as front-view detectors (Section~\ref{sec:detect}) and the exercise-specific ready-pose check was added, so that the countdown only starts when the relevant body parts are visible. This rework (v1.0.5) was verified with simulated pose sequences, and has not yet been re-evaluated with human players. The pilot questionnaire was collected mostly before this rework and therefore reflects the earlier behaviour.
+
+\subsection{Software Verification}
+The core is covered by 69 automated edit-mode tests. They cover encounter rules, reward transactions, spawn placement, engagement systems, and every exercise detector. The detector tests feed synthetic front-view pose sequences. They verify that correct repetitions are counted and that standing still with landmark jitter, shallow dips, squats performed during a lunge challenge, marching, and walking into the push-up position are \emph{not} counted. These tests check the logic, not the accuracy of the pose model, which is assessed by the user study below.
+
+
+\subsection{Reproducible Demonstration Capture}
+To produce demonstration material without a physical player, an editor-only automation hook drives the game: it can walk the player towards a creature, simulate a squatting body pose, and record rendered frames at a fixed frame rate. This tool was used to create the screenshots in this paper and a 3-minute gameplay video. Because the pose is simulated, such footage demonstrates the interface and the game flow, not the accuracy of the pose model.
+
+% =====================================================================
+\section{Results}
+\subsection{Questionnaire Ratings}
+Table~\ref{tab:likert} and Fig.~\ref{fig:likert} summarise the responses. The eleven items formed a highly consistent scale ($\alpha=0.93$). Individual mean scores ranged from 2.27 to 4.64, with an overall mean of $M=3.53$ ($SD=0.78$), that is, between neutral and agree.
+
+The strongest items were ease of use of the controls and interface (Q4, $M=3.82$, 73\% agree), willingness to recommend (Q13, $M=3.73$, 64\%), and clarity of the objective and of Professor Nova's prompts (Q3, Q5, $M=3.64$, 64\%). Enjoyment (Q7) and overall satisfaction (Q12) received no negative ratings at all. Each was rated neutral or positive by every participant ($M=3.64$ and $3.55$). Q4, Q7 and Q12 were above the midpoint before correction ($p=0.031$ each), but no item remained significant after Holm correction (smallest adjusted $p=0.34$), as expected with $N=11$.
+
+The weakest items concerned tracking and presentation. Perceived accuracy of the skeleton overlay (Q11) was the lowest-rated item ($M=3.09$, 18\% agree), with seven of eleven participants neutral. Visual appeal (Q6, $M=3.27$) and the camera-framing guidance (Q10, $M=3.36$, 27\% disagree) were also lower. Ratings of squat difficulty and of the squat-to-Vitalis mechanic as motivation (Q8, Q9) were positive on average but varied widely ($SD\approx1.2$). One participant rated both at 1.
+
+\begin{table}[t]
+\centering
+\caption{Questionnaire results ($N=11$, 5-point Likert scale)}
+\label{tab:likert}
+\scriptsize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lp{30mm}ccccc@{}}
+\toprule
+Item & Statement (short) & $M$ & $SD$ & Mdn & Agree & $p$\textsuperscript{a} \\
+\midrule
+Q3  & Objective easy to understand   & 3.64 & 1.03 & 4 & 64\% & .113 \\
+Q4  & Controls / UI easy to use      & 3.82 & 0.87 & 4 & 73\% & .031 \\
+Q5  & Prof.\ Nova's prompts clear    & 3.64 & 0.81 & 4 & 64\% & .063 \\
+Q6  & Graphics / overlay appealing   & 3.27 & 1.19 & 3 & 36\% & .625 \\
+Q7  & Enjoyed playing                & 3.64 & 0.67 & 4 & 55\% & .031 \\
+Q8  & 10-squat difficulty appropriate& 3.45 & 1.21 & 4 & 55\% & .344 \\
+Q9  & Squat-to-Vitalis motivating    & 3.64 & 1.21 & 4 & 55\% & .172 \\
+Q10 & Framing guidance helpful       & 3.36 & 1.29 & 4 & 55\% & .480 \\
+Q11 & Skeleton followed movements    & 3.09 & 1.14 & 3 & 18\% & 1.00 \\
+Q12 & Overall satisfied              & 3.55 & 0.52 & 4 & 55\% & .031 \\
+Q13 & Would recommend                & 3.73 & 0.90 & 4 & 64\% & .055 \\
+\midrule
+\multicolumn{2}{@{}l}{All items (per-participant mean)} & 3.53 & 0.78 & 3.82 & -- & -- \\
+\bottomrule
+\end{tabular}\\[2pt]
+\raggedright\textsuperscript{a}Two-sided Wilcoxon signed-rank test against 3, uncorrected; none significant after Holm correction.
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked, width=0.93\columnwidth, height=6.4cm, bar width=7pt,
+  xmin=0, xmax=11, xtick={0,2,4,6,8,10,11}, xlabel={Number of participants},
+  xlabel style={font=\scriptsize}, ticklabel style={font=\scriptsize},
+  ytick=data, y dir=reverse,
+  yticklabels={Q3 Objective,Q4 UI,Q5 Nova prompts,Q6 Visuals,Q7 Enjoyment,Q8 Difficulty,Q9 Motivation,Q10 Framing,Q11 Tracking,Q12 Satisfaction,Q13 Recommend},
+  legend style={font=\tiny, at={(0.5,1.02)}, anchor=south, legend columns=5, draw=none},
+  legend cell align=left, enlarge y limits=0.06,
+]
+\addplot[fill=lk1,draw=none] coordinates {(0,1) (0,2) (0,3) (1,4) (0,5) (1,6) (1,7) (1,8) (1,9) (0,10) (0,11)};
+\addplot[fill=lk2,draw=none] coordinates {(2,1) (1,2) (1,3) (1,4) (0,5) (1,6) (0,7) (2,8) (1,9) (0,10) (1,11)};
+\addplot[fill=lk3,draw=none] coordinates {(2,1) (2,2) (3,3) (5,4) (5,5) (3,6) (4,7) (2,8) (7,9) (5,10) (3,11)};
+\addplot[fill=lk4,draw=none] coordinates {(5,1) (6,2) (6,3) (2,4) (5,5) (4,6) (3,7) (4,8) (0,9) (6,10) (5,11)};
+\addplot[fill=lk5,draw=none] coordinates {(2,1) (2,2) (1,3) (2,4) (1,5) (2,6) (3,7) (2,8) (2,9) (0,10) (2,11)};
+\legend{Strongly disagree,Disagree,Neutral,Agree,Strongly agree}
+\end{axis}
+\end{tikzpicture}
+\caption{Distribution of Likert responses per item ($N=11$).}
+\label{fig:likert}
+\end{figure}
+
+\subsection{Technical Issues}
+Five of the eleven participants (45\%) reported experiencing technical issues. Their mean rating across all items was markedly lower than that of the six participants without issues ($2.98$ vs.\ $3.98$; Mann--Whitney $U=3.5$, $p=0.042$). The gap was largest for visuals (Q6, 2.4 vs.\ 4.0), framing guidance (Q10, 2.4 vs.\ 4.17), motivation (Q9, 3.0 vs.\ 4.17) and squat difficulty (Q8, 2.8 vs.\ 4.0), as shown in Fig.~\ref{fig:tech}. Consistent with this, perceived tracking accuracy (Q11) was the only item that correlated with both overall satisfaction ($\rho=0.60$, $p=0.049$) and recommendation ($\rho=0.62$, $p=0.041$), although these exploratory correlations would not survive correction for multiple tests.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, width=0.97\columnwidth, height=4.3cm, bar width=4pt,
+  ymin=1, ymax=5, ytick={1,2,3,4,5}, ylabel={Mean rating}, ylabel style={font=\scriptsize},
+  symbolic x coords={Q3,Q4,Q5,Q6,Q7,Q8,Q9,Q10,Q11,Q12,Q13}, xtick=data,
+  ticklabel style={font=\scriptsize}, enlarge x limits=0.05,
+  legend style={font=\tiny, at={(0.5,1.02)}, anchor=south, legend columns=2, draw=none},
+  ymajorgrids, grid style={gray!25},
+]
+\addplot[fill=fbteal, draw=none] coordinates {(Q3,4.00) (Q4,4.17) (Q5,4.00) (Q6,4.00) (Q7,4.00) (Q8,4.00) (Q9,4.17) (Q10,4.17) (Q11,3.67) (Q12,3.67) (Q13,4.00)};
+\addplot[fill=lk1!80, draw=none] coordinates {(Q3,3.20) (Q4,3.40) (Q5,3.20) (Q6,2.40) (Q7,3.20) (Q8,2.80) (Q9,3.00) (Q10,2.40) (Q11,2.40) (Q12,3.40) (Q13,3.40)};
+\legend{No technical issues ($n=6$), Technical issues ($n=5$)}
+\end{axis}
+\end{tikzpicture}
+\caption{Mean item ratings by whether the participant reported technical issues.}
+\label{fig:tech}
+\end{figure}
+
+\subsection{Open-Ended Feedback}
+Few participants answered the open questions. When asked what they liked most, participants mentioned the AR presentation and the game user interface. One participant remarked that the gameplay closely resembles Pok\'emon GO, calling it ``a second rate copy'', yet said they liked it. One participant reported no serious problems, and one suggested adding more game movements. No participant described a specific failure in text, so the nature of the reported technical issues could not be determined from the questionnaire.
+
+% =====================================================================
+\section{Discussion}
+\textbf{Tracking robustness drives the experience.} The pattern of results is consistent. Participants who did not encounter problems rated the game positively on almost every item ($\approx$4/5), whereas participants with technical issues rated the visuals, the framing guidance and the exercise mechanic close to or below neutral. Perceived skeleton accuracy was the lowest-rated item and the one most associated with satisfaction. For pose-verified exergames, a missed repetition is not a cosmetic bug. It breaks the core promise that real effort is rewarded, and it colours the player's view of every other part of the game. During the study period, we observed in internal testing that frontal squats and lunges were under-counted by angle-based detection. This led to the hip-drop and knee-split metrics in Section~\ref{sec:detect}, and to more forgiving thresholds for jumping jacks and high knees. We expect these changes to address the main cause of the low Q11 ratings, but this must be confirmed in a follow-up study.
+
+\textbf{Guidance and onboarding.} Framing guidance (Q10) split participants: 55\% found it helpful, but 27\% did not. Propping a phone up at the right distance is an unfamiliar task. The current build therefore gives exercise-specific instructions (for example, the phone on the floor in front of the head for push-ups) and starts the countdown automatically only when the required body parts are visible.
+
+\textbf{Motivation.} More than half of the participants agreed that converting squats into Vitalis motivated them to exercise (Q9), and none of them rated enjoyment negatively. A single short session cannot show whether the progression systems (bond-based evolution, streaks, eggs) sustain activity beyond the novelty period, which was the key weakness of Pok\'emon GO~\cite{althoff2016pokemon}.
+
+\textbf{Limitations.} This is a small pilot with a convenience sample of mostly 18--21-year-olds, a single exercise (squats), one short session per participant, and self-reported outcomes. There was no control condition. Repetition-counting accuracy was not measured against a ground truth such as manual video annotation. Identifiers were self-entered, and one identifier appears twice. The results should therefore be read as formative evidence for the design, not as evidence of effectiveness.
+
+\textbf{Future work.} We plan to (i) measure detector precision and recall against annotated video for all five exercises, varying lighting, clothing and phone placement; (ii) run a multi-week field study logging validated repetitions and distance walked, to test whether activity is sustained; and (iii) compare the game with a non-gamified pose-tracking workout app as a control.
+
+% =====================================================================
+\section{Conclusion}
+FitBeasts GO combines the exploration loop of location-based AR games with exercise that is verified on the device by pose estimation, so that capturing, evolving and levelling up all require real physical effort. A pilot study with 11 participants found the concept understandable and enjoyable, with positive-leaning usability, satisfaction and recommendation ratings and good scale reliability ($\alpha=0.93$). The study also showed that the perceived quality of body tracking strongly shapes the overall experience. Robust, view-independent repetition detection is therefore the first priority for exergames of this kind, ahead of additional content.
+
+\section*{Acknowledgment}
+The author thanks all study participants for their time and feedback.
+
+% =====================================================================
+\begin{thebibliography}{00}
+
+\bibitem{bull2020who}
+F.~C. Bull \emph{et al.}, ``World Health Organization 2020 guidelines on physical activity and sedentary behaviour,'' \emph{Br. J. Sports Med.}, vol.~54, no.~24, pp.~1451--1462, 2020.
+
+\bibitem{guthold2020adolescent}
+R.~Guthold, G.~A. Stevens, L.~M. Riley, and F.~C. Bull, ``Global trends in insufficient physical activity among adolescents: A pooled analysis of 298 population-based surveys with 1.6 million participants,'' \emph{Lancet Child Adolesc. Health}, vol.~4, no.~1, pp.~23--35, 2020.
+
+\bibitem{ryan2006motivational}
+R.~M. Ryan, C.~S. Rigby, and A.~Przybylski, ``The motivational pull of video games: A self-determination theory approach,'' \emph{Motivation and Emotion}, vol.~30, no.~4, pp.~344--360, 2006.
+
+\bibitem{peng2011exergames}
+W.~Peng, J.-H. Lin, and J.~Crouse, ``Is playing exergames really exercising? A meta-analysis of energy expenditure in active video games,'' \emph{Cyberpsychol. Behav. Soc. Netw.}, vol.~14, no.~11, pp.~681--688, 2011.
+
+\bibitem{hamari2014gamification}
+J.~Hamari, J.~Koivisto, and H.~Sarsa, ``Does gamification work? A literature review of empirical studies on gamification,'' in \emph{Proc. 47th Hawaii Int. Conf. System Sciences (HICSS)}, 2014, pp.~3025--3034.
+
+\bibitem{deterding2011gamification}
+S.~Deterding, D.~Dixon, R.~Khaled, and L.~Nacke, ``From game design elements to gamefulness: Defining `gamification','' in \emph{Proc. 15th Int. Academic MindTrek Conf.}, 2011, pp.~9--15.
+
+\bibitem{althoff2016pokemon}
+T.~Althoff, R.~W. White, and E.~Horvitz, ``Influence of Pok\'emon Go on physical activity: Study and implications,'' \emph{J. Med. Internet Res.}, vol.~18, no.~12, p.~e315, 2016.
+
+\bibitem{azuma1997survey}
+R.~T. Azuma, ``A survey of augmented reality,'' \emph{Presence: Teleoperators and Virtual Environments}, vol.~6, no.~4, pp.~355--385, 1997.
+
+\bibitem{cao2021openpose}
+Z.~Cao, G.~Hidalgo, T.~Simon, S.-E. Wei, and Y.~Sheikh, ``OpenPose: Realtime multi-person 2D pose estimation using part affinity fields,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol.~43, no.~1, pp.~172--186, 2021.
+
+\bibitem{bazarevsky2020blazepose}
+V.~Bazarevsky, I.~Grishchenko, K.~Raveendran, T.~Zhu, F.~Zhang, and M.~Grundmann, ``BlazePose: On-device real-time body pose tracking,'' arXiv:2006.10204, 2020.
+
+\bibitem{lugaresi2019mediapipe}
+C.~Lugaresi \emph{et al.}, ``MediaPipe: A framework for building perception pipelines,'' arXiv:1906.08172, 2019.
+
+\bibitem{cronbach1951coefficient}
+L.~J. Cronbach, ``Coefficient alpha and the internal structure of tests,'' \emph{Psychometrika}, vol.~16, no.~3, pp.~297--334, 1951.
+
+\end{thebibliography}
+
+\end{document}
